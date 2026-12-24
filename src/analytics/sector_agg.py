@@ -99,3 +99,104 @@ def compute_stock_snapshot(
     snap["dmfr"] = snap[f"dmfr_{window}"]
     snap["label"] = snap["score"].apply(classify_ad_score)
     return snap.sort_values("score", ascending=False).reset_index(drop=True)
+
+
+def compute_top_watchlist(
+    stock_snap: pd.DataFrame,
+    sector_summary: pd.DataFrame,
+    top_n: int = 30,
+    min_turnover_cr: float = 5.0,
+    require_above_sma50: bool = True,
+    max_pct_from_high: float = -15.0,
+    require_positive_rs: bool = True,
+) -> pd.DataFrame:
+    """Rank top cross-sector watchlist candidates using A/D, sector tailwind, trend, and flow signals."""
+    if stock_snap.empty:
+        return pd.DataFrame()
+
+    df = stock_snap.copy()
+    if not sector_summary.empty and "industry" in sector_summary.columns:
+        sec_cols = [c for c in ("industry", "sector_score", "rotation_5_20") if c in sector_summary.columns]
+        df = df.merge(sector_summary[sec_cols], on="industry", how="left")
+    else:
+        df["sector_score"] = np.nan
+        df["rotation_5_20"] = np.nan
+
+    # Hard hygiene filters
+    if min_turnover_cr > 0 and "turnover" in df.columns:
+        df = df[df["turnover"] >= min_turnover_cr * 1e7]
+    if require_above_sma50 and "above_sma50" in df.columns:
+        df = df[df["above_sma50"] == True]
+    if max_pct_from_high is not None and "pct_from_high" in df.columns:
+        df = df[df["pct_from_high"] >= max_pct_from_high]
+    if require_positive_rs and "mansfield_rs" in df.columns and df["mansfield_rs"].notna().any():
+        df = df[df["mansfield_rs"] > 0.0]
+
+    if df.empty:
+        return df
+
+    scores: list[float] = []
+    signal_tags: list[str] = []
+
+    for _, row in df.iterrows():
+        pts = 0.0
+        tags: list[str] = []
+
+        ad_sc = float(row.get("score") or 0.0)
+        pts += (ad_sc / 100.0) * 30.0
+        if ad_sc >= 55.0:
+            tags.append(f"AD:{ad_sc:.0f}")
+
+        dmfr = float(row.get("dmfr") or 0.0)
+        if dmfr > 0.15:
+            pts += 10.0
+            tags.append("DMFR+")
+
+        sec_sc = row.get("sector_score")
+        if pd.notna(sec_sc) and float(sec_sc) >= 55.0:
+            pts += 10.0
+            tags.append("Sector↑")
+
+        rot = row.get("rotation_5_20")
+        if pd.notna(rot) and float(rot) > 0.0:
+            pts += 10.0
+            tags.append("Rot+")
+
+        if (row.get("pocket_pivots_5") or 0) > 0:
+            pts += 10.0
+            tags.append("PP(5D)")
+        if (row.get("absorption_days_5") or 0) > 0:
+            pts += 5.0
+            tags.append("Abs(5D)")
+
+        d_ratio = row.get("deliv_vol_ratio")
+        if pd.notna(d_ratio) and float(d_ratio) >= 1.5:
+            pts += 5.0
+            tags.append(f"Deliv:{float(d_ratio):.1f}x")
+
+        rs = row.get("mansfield_rs")
+        if pd.notna(rs) and float(rs) > 2.0:
+            pts += 5.0
+            tags.append("RS+")
+
+        pct_hi = row.get("pct_from_high")
+        if pd.notna(pct_hi) and float(pct_hi) >= -5.0:
+            pts += 5.0
+            tags.append("NearHigh")
+
+        buildup = row.get("fo_buildup")
+        pcr = row.get("pcr_oi")
+        if buildup == "Long Buildup" or (pd.notna(pcr) and float(pcr) >= 1.0):
+            pts += 5.0
+            tags.append(buildup if buildup == "Long Buildup" else f"PCR:{float(pcr):.2f}")
+
+        if (row.get("deal_count_20d") or 0) > 0 or (row.get("insider_sast_buys") or 0) > 0:
+            pts += 5.0
+            tags.append("Deal/Insider")
+
+        scores.append(round(pts, 1))
+        signal_tags.append(" • ".join(tags))
+
+    df["conviction_score"] = scores
+    df["signals"] = signal_tags
+    return df.sort_values(["conviction_score", "score"], ascending=[False, False]).head(top_n).reset_index(drop=True)

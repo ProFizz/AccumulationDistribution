@@ -30,6 +30,7 @@ from src.analytics.sector_agg import (
     SECTOR_WINDOWS,
     compute_sector_summary,
     compute_stock_snapshot,
+    compute_top_watchlist,
 )
 
 st.set_page_config(
@@ -489,8 +490,8 @@ def main() -> None:
             height=min(600, 38 * (len(sector_summary) + 1)),
         )
 
-    # 2. Filtered Stock List
-    st.subheader("2. Sector Constituents")
+    # 2. Filtered Stock List & Top 30 Watchlist
+    st.subheader("2. Stock Screening & Top 30 Watchlist")
     sectors = sector_summary["industry"].tolist()
     if not sectors:
         st.info("No sectors match the current sidebar filters.")
@@ -506,219 +507,296 @@ def main() -> None:
     if st.session_state.get("selected_sector") not in sectors:
         st.session_state["selected_sector"] = sectors[0]
 
-    selected_sector = st.selectbox(
-        "Select Sector / Industry",
-        sectors,
-        key="selected_sector",
-        help="Click any sector in the Heatmap / Rotation chart or pick from this dropdown.",
-    )
-    sec_stocks = stock_snap[stock_snap["industry"] == selected_sector].copy()
+    tab_sec, tab_top = st.tabs(["By Selected Sector", "Top 30 Watchlist (All Sectors)"])
 
-    f1, f2, f3, f4, f5, f6, f7, f8 = st.columns(8)
-    if f1.checkbox(
-        "Pocket Pivot (last 5D)",
-        help=(
-            "O'Neil / Gil Morales early-entry signal: shows stocks that had at least one "
-            "up-day in the last 5 sessions where volume exceeded the highest down-day volume "
-            "of the prior 10 sessions (smart-money buying inside a base)."
-        ),
-    ):
-        sec_stocks = sec_stocks[sec_stocks["pocket_pivots_5"] > 0]
-    if f2.checkbox(
-        "Wyckoff Absorption (last 5D)",
-        help=(
-            "Stealth accumulation signal: tight price range (|return| <= 1.5%), strong close "
-            "(CLV >= 0.30), delivery volume >= 1.5x its 20D average, and Delivery % >= 55%."
-        ),
-    ):
-        sec_stocks = sec_stocks[sec_stocks["absorption_days_5"] > 0]
-    if f3.checkbox(
-        "Above 50 DMA",
-        help=(
-            "Trend filter (Weinstein / Minervini): keeps only stocks closing above their "
-            "50-day Simple Moving Average."
-        ),
-    ):
-        sec_stocks = sec_stocks[sec_stocks["above_sma50"] == True]
-    if f4.checkbox(
-        "Within 15% of High",
-        help=(
-            "Leadership filter (O'Neil / Minervini): keeps stocks trading within 15% of their "
-            "rolling period high (avoids weak laggards in deep downtrends)."
-        ),
-    ):
-        sec_stocks = sec_stocks[sec_stocks["pct_from_high"] >= -15.0]
-    if f5.checkbox(
-        "Outperforming Nifty 50",
-        help=(
-            "Mansfield Relative Strength > 0: keeps stocks outperforming Nifty 50 relative to "
-            "their 50-day average relative strength ratio."
-        ),
-    ):
-        sec_stocks = sec_stocks[sec_stocks["mansfield_rs"] > 0.0]
-    if f6.checkbox(
-        "Has Bulk/Block Deal",
-        help="Filters to stocks with at least one NSE Bulk or Block deal recorded in recent sessions.",
-    ):
-        sec_stocks = sec_stocks[sec_stocks["deal_count_20d"] > 0]
-    if f7.checkbox(
-        "Has Insider/SAST Buy",
-        help="Filters to stocks with recent SEBI PIT Insider or SAST Reg 29 buy/acquisition filings.",
-    ):
-        sec_stocks = sec_stocks[sec_stocks["insider_sast_buys"] > 0]
-    if f8.checkbox(
-        "F&O Stocks Only",
-        help="Filters to stocks in the NSE Futures & Options segment (have PCR, OI Buildup, and Option Chain).",
-    ):
-        sec_stocks = sec_stocks[sec_stocks["pcr_oi"].notna()]
+    with tab_sec:
+        selected_sector = st.selectbox(
+            "Select Sector / Industry",
+            sectors,
+            key="selected_sector",
+            help="Click any sector in the Heatmap / Rotation chart or pick from this dropdown.",
+        )
+        sec_stocks = stock_snap[stock_snap["industry"] == selected_sector].copy()
 
-    stock_cols = [
-        "symbol",
-        "company_name",
-        "cap_bucket",
-        "close",
-        "mansfield_rs",
-        "pct_from_high",
-        "above_sma50",
-        "deliv_per",
-        "deliv_vol_ratio",
-        "net_ad_days",
-        "pocket_pivots_20",
-        "absorption_days_20",
-        "deal_count_20d",
-        "insider_sast_buys",
-        "pcr_oi",
-        "fo_buildup",
-        "max_put_oi_strike",
-        "max_call_oi_strike",
-        "dmfr",
-        "score",
-        "label",
-    ]
-    st.dataframe(
-        sec_stocks[stock_cols].rename(
-            columns={
-                "symbol": "Symbol",
-                "company_name": "Company",
-                "cap_bucket": "Cap",
-                "close": "Close",
-                "mansfield_rs": "RS vs Nifty50",
-                "pct_from_high": "% vs High",
-                "above_sma50": ">50 DMA",
-                "deliv_per": "Deliv %",
-                "deliv_vol_ratio": "Deliv Ratio",
-                "net_ad_days": f"Net A/D ({window}D)",
-                "pocket_pivots_20": "PP (20D)",
-                "absorption_days_20": "Abs (20D)",
-                "deal_count_20d": "Deals",
-                "insider_sast_buys": "Insider/SAST",
-                "pcr_oi": "PCR (OI)",
-                "fo_buildup": "F&O Buildup",
-                "max_put_oi_strike": "Put Wall",
-                "max_call_oi_strike": "Call Wall",
-                "dmfr": f"DMFR ({window}D)",
-                "score": f"A/D Score ({window}D)",
-                "label": "Status",
-            }
-        ),
-        column_config={
-            "Symbol": st.column_config.TextColumn("Symbol", help="NSE ticker symbol."),
-            "Company": st.column_config.TextColumn("Company", help="Company name from NSE index constituents."),
-            "Cap": st.column_config.TextColumn(
-                "Cap",
-                help="Market-cap tier: Large (Nifty 100), Mid (Midcap 150), Small (Smallcap 250), Micro (Microcap 250).",
+        f1, f2, f3, f4, f5, f6, f7, f8 = st.columns(8)
+        if f1.checkbox(
+            "Pocket Pivot (last 5D)",
+            help=(
+                "O'Neil / Gil Morales early-entry signal: shows stocks that had at least one "
+                "up-day in the last 5 sessions where volume exceeded the highest down-day volume "
+                "of the prior 10 sessions (smart-money buying inside a base)."
             ),
-            "Close": st.column_config.NumberColumn("Close", format="%.2f", help="Latest EOD closing price (₹)."),
-            "RS vs Nifty50": st.column_config.NumberColumn(
-                "RS vs Nifty50",
-                format="%.2f",
-                help="Mansfield Relative Strength (%) vs Nifty 50 (50D baseline). Positive = outperforming Nifty 50.",
+        ):
+            sec_stocks = sec_stocks[sec_stocks["pocket_pivots_5"] > 0]
+        if f2.checkbox(
+            "Wyckoff Absorption (last 5D)",
+            help=(
+                "Stealth accumulation signal: tight price range (|return| <= 1.5%), strong close "
+                "(CLV >= 0.30), delivery volume >= 1.5x its 20D average, and Delivery % >= 55%."
             ),
-            "% vs High": st.column_config.NumberColumn(
-                "% vs High",
-                format="%.1f%%",
-                help="Distance from rolling period high (0% = at high; within -15% indicates leadership).",
+        ):
+            sec_stocks = sec_stocks[sec_stocks["absorption_days_5"] > 0]
+        if f3.checkbox(
+            "Above 50 DMA",
+            help=(
+                "Trend filter (Weinstein / Minervini): keeps only stocks closing above their "
+                "50-day Simple Moving Average."
             ),
-            ">50 DMA": st.column_config.CheckboxColumn(
-                ">50 DMA",
-                help="True if latest close is above the 50-day Simple Moving Average.",
+        ):
+            sec_stocks = sec_stocks[sec_stocks["above_sma50"] == True]
+        if f4.checkbox(
+            "Within 15% of High",
+            help=(
+                "Leadership filter (O'Neil / Minervini): keeps stocks trading within 15% of their "
+                "rolling period high (avoids weak laggards in deep downtrends)."
             ),
-            "Deliv %": st.column_config.NumberColumn(
-                "Deliv %",
-                format="%.1f%%",
-                help="Percentage of latest traded volume settled into demat accounts (positional conviction).",
+        ):
+            sec_stocks = sec_stocks[sec_stocks["pct_from_high"] >= -15.0]
+        if f5.checkbox(
+            "Outperforming Nifty 50",
+            help=(
+                "Mansfield Relative Strength > 0: keeps stocks outperforming Nifty 50 relative to "
+                "their 50-day average relative strength ratio."
             ),
-            "Deliv Ratio": st.column_config.NumberColumn(
-                "Deliv Ratio",
-                format="%.2fx",
-                help="Latest delivery quantity divided by its 20-day average (>1.5x flags abnormal institutional activity).",
+        ):
+            sec_stocks = sec_stocks[sec_stocks["mansfield_rs"] > 0.0]
+        if f6.checkbox(
+            "Has Bulk/Block Deal",
+            help="Filters to stocks with at least one NSE Bulk or Block deal recorded in recent sessions.",
+        ):
+            sec_stocks = sec_stocks[sec_stocks["deal_count_20d"] > 0]
+        if f7.checkbox(
+            "Has Insider/SAST Buy",
+            help="Filters to stocks with recent SEBI PIT Insider or SAST Reg 29 buy/acquisition filings.",
+        ):
+            sec_stocks = sec_stocks[sec_stocks["insider_sast_buys"] > 0]
+        if f8.checkbox(
+            "F&O Stocks Only",
+            help="Filters to stocks in the NSE Futures & Options segment (have PCR, OI Buildup, and Option Chain).",
+        ):
+            sec_stocks = sec_stocks[sec_stocks["pcr_oi"].notna()]
+
+        stock_cols = [
+            "symbol",
+            "company_name",
+            "cap_bucket",
+            "close",
+            "score",
+            "label",
+            "deliv_per",
+            "deliv_vol_ratio",
+            "mansfield_rs",
+            "dmfr",
+            "net_ad_days",
+            "above_sma50",
+            "pct_from_high",
+            "pocket_pivots_20",
+            "absorption_days_20",
+            "fo_buildup",
+            "pcr_oi",
+            "deal_count_20d",
+            "insider_sast_buys",
+            "max_put_oi_strike",
+            "max_call_oi_strike",
+        ]
+        st.dataframe(
+            sec_stocks[stock_cols].rename(
+                columns={
+                    "symbol": "Symbol",
+                    "company_name": "Company",
+                    "cap_bucket": "Cap",
+                    "close": "Close",
+                    "mansfield_rs": "RS vs Nifty50",
+                    "pct_from_high": "% vs High",
+                    "above_sma50": ">50 DMA",
+                    "deliv_per": "Deliv %",
+                    "deliv_vol_ratio": "Deliv Ratio",
+                    "net_ad_days": f"Net A/D ({window}D)",
+                    "pocket_pivots_20": "PP (20D)",
+                    "absorption_days_20": "Abs (20D)",
+                    "deal_count_20d": "Deals",
+                    "insider_sast_buys": "Insider/SAST",
+                    "pcr_oi": "PCR (OI)",
+                    "fo_buildup": "F&O Buildup",
+                    "max_put_oi_strike": "Put Wall",
+                    "max_call_oi_strike": "Call Wall",
+                    "dmfr": f"DMFR ({window}D)",
+                    "score": f"A/D Score ({window}D)",
+                    "label": "Status",
+                }
             ),
-            f"Net A/D ({window}D)": st.column_config.NumberColumn(
-                f"Net A/D ({window}D)",
-                format="%d",
-                help=f"O'Neil/IBD higher-volume up-days minus higher-volume down-days over the last {window} sessions.",
-            ),
-            "PP (20D)": st.column_config.NumberColumn(
-                "PP (20D)",
-                format="%d",
-                help="Count of Pocket Pivot days in the last 20 sessions (up-day volume > max down-day volume of prior 10D).",
-            ),
-            "Abs (20D)": st.column_config.NumberColumn(
-                "Abs (20D)",
-                format="%d",
-                help="Count of Wyckoff Absorption days in the last 20 sessions (tight price + high CLV + delivery spike).",
-            ),
-            "Deals": st.column_config.NumberColumn(
-                "Deals",
-                format="%d",
-                help="Number of NSE Bulk or Block deals recorded in recent sessions.",
-            ),
-            "Insider/SAST": st.column_config.NumberColumn(
-                "Insider/SAST",
-                format="%d",
-                help="Recent SEBI PIT Insider or SAST Reg 29 buy/acquisition filings.",
-            ),
-            "PCR (OI)": st.column_config.NumberColumn(
-                "PCR (OI)",
-                format="%.2f",
-                help="Put-Call Ratio (Total Put OI / Total Call OI). Rising PCR (>1.0) signals strong Put writing support.",
-            ),
-            "F&O Buildup": st.column_config.TextColumn(
-                "F&O Buildup",
-                help="Futures OI + Price: Long Buildup confirms accumulation; Short Covering = shorts exiting.",
-            ),
-            "Put Wall": st.column_config.NumberColumn(
-                "Put Wall",
-                format="%.0f",
-                help="Option strike with highest Put Open Interest (institutional support floor).",
-            ),
-            "Call Wall": st.column_config.NumberColumn(
-                "Call Wall",
-                format="%.0f",
-                help="Option strike with highest Call Open Interest (institutional resistance ceiling).",
-            ),
-            f"DMFR ({window}D)": st.column_config.NumberColumn(
-                f"DMFR ({window}D)",
-                format="%.2f",
-                help=f"Delivery Money Flow Ratio (-1 to +1) over {window}D: CLV weighted by delivered value.",
-            ),
-            f"A/D Score ({window}D)": st.column_config.NumberColumn(
-                f"A/D Score ({window}D)",
-                format="%.1f",
-                help=f"Composite 0-100 score (30% O'Neil A/D + 30% CMF + 40% Delivery Flow) over {window}D.",
-            ),
-            "Status": st.column_config.TextColumn(
-                "Status",
-                help="Qualitative A/D band: Strong/Mild Accumulation (>=55), Neutral (45-55), Mild/Strong Distribution (<=45).",
-            ),
-        },
-        use_container_width=True,
-        hide_index=True,
-    )
+            column_config={
+                "Symbol": st.column_config.TextColumn("Symbol", help="NSE ticker symbol."),
+                "Company": st.column_config.TextColumn("Company", help="Company name from NSE index constituents."),
+                "Cap": st.column_config.TextColumn(
+                    "Cap",
+                    help="Market-cap tier: Large (Nifty 100), Mid (Midcap 150), Small (Smallcap 250), Micro (Microcap 250).",
+                ),
+                "Close": st.column_config.NumberColumn("Close", format="%.2f", help="Latest EOD closing price (₹)."),
+                "RS vs Nifty50": st.column_config.NumberColumn(
+                    "RS vs Nifty50",
+                    format="%.2f",
+                    help="Mansfield Relative Strength (%) vs Nifty 50 (50D baseline). Positive = outperforming Nifty 50.",
+                ),
+                "% vs High": st.column_config.NumberColumn(
+                    "% vs High",
+                    format="%.1f%%",
+                    help="Distance from rolling period high (0% = at high; within -15% indicates leadership).",
+                ),
+                ">50 DMA": st.column_config.CheckboxColumn(
+                    ">50 DMA",
+                    help="True if latest close is above the 50-day Simple Moving Average.",
+                ),
+                "Deliv %": st.column_config.NumberColumn(
+                    "Deliv %",
+                    format="%.1f%%",
+                    help="Percentage of latest traded volume settled into demat accounts (positional conviction).",
+                ),
+                "Deliv Ratio": st.column_config.NumberColumn(
+                    "Deliv Ratio",
+                    format="%.2fx",
+                    help="Latest delivery quantity divided by its 20-day average (>1.5x flags abnormal institutional activity).",
+                ),
+                f"Net A/D ({window}D)": st.column_config.NumberColumn(
+                    f"Net A/D ({window}D)",
+                    format="%d",
+                    help=f"O'Neil/IBD higher-volume up-days minus higher-volume down-days over the last {window} sessions.",
+                ),
+                "PP (20D)": st.column_config.NumberColumn(
+                    "PP (20D)",
+                    format="%d",
+                    help="Count of Pocket Pivot days in the last 20 sessions (up-day volume > max down-day volume of prior 10D).",
+                ),
+                "Abs (20D)": st.column_config.NumberColumn(
+                    "Abs (20D)",
+                    format="%d",
+                    help="Count of Wyckoff Absorption days in the last 20 sessions (tight price + high CLV + delivery spike).",
+                ),
+                "Deals": st.column_config.NumberColumn(
+                    "Deals",
+                    format="%d",
+                    help="Number of NSE Bulk or Block deals recorded in recent sessions.",
+                ),
+                "Insider/SAST": st.column_config.NumberColumn(
+                    "Insider/SAST",
+                    format="%d",
+                    help="Recent SEBI PIT Insider or SAST Reg 29 buy/acquisition filings.",
+                ),
+                "PCR (OI)": st.column_config.NumberColumn(
+                    "PCR (OI)",
+                    format="%.2f",
+                    help="Put-Call Ratio (Total Put OI / Total Call OI). Rising PCR (>1.0) signals strong Put writing support.",
+                ),
+                "F&O Buildup": st.column_config.TextColumn(
+                    "F&O Buildup",
+                    help="Futures OI + Price: Long Buildup confirms accumulation; Short Covering = shorts exiting.",
+                ),
+                "Put Wall": st.column_config.NumberColumn(
+                    "Put Wall",
+                    format="%.0f",
+                    help="Option strike with highest Put Open Interest (institutional support floor).",
+                ),
+                "Call Wall": st.column_config.NumberColumn(
+                    "Call Wall",
+                    format="%.0f",
+                    help="Option strike with highest Call Open Interest (institutional resistance ceiling).",
+                ),
+                f"DMFR ({window}D)": st.column_config.NumberColumn(
+                    f"DMFR ({window}D)",
+                    format="%.2f",
+                    help=f"Delivery Money Flow Ratio (-1 to +1) over {window}D: CLV weighted by delivered value.",
+                ),
+                f"A/D Score ({window}D)": st.column_config.NumberColumn(
+                    f"A/D Score ({window}D)",
+                    format="%.1f",
+                    help=f"Composite 0-100 score (30% O'Neil A/D + 30% CMF + 40% Delivery Flow) over {window}D.",
+                ),
+                "Status": st.column_config.TextColumn(
+                    "Status",
+                    help="Qualitative A/D band: Strong/Mild Accumulation (>=55), Neutral (45-55), Mild/Strong Distribution (<=45).",
+                ),
+            },
+            use_container_width=True,
+            hide_index=True,
+        )
+
+    with tab_top:
+        st.caption(
+            "Quantitative research watchlist ranking top setups across all sectors (verify fundamentals & risk management before trading)."
+        )
+        w1, w2, w3, w4 = st.columns(4)
+        wl_min_turn = w1.number_input("Watchlist Min Turnover (₹ Cr)", min_value=0.0, value=5.0, step=1.0)
+        wl_above_50 = w2.checkbox("Require > 50 DMA", value=True)
+        wl_near_high = w3.checkbox("Require Within 15% of High", value=True)
+        wl_pos_rs = w4.checkbox("Require RS > 0 vs Nifty 50", value=True)
+
+        watchlist_df = compute_top_watchlist(
+            stock_snap,
+            sector_summary,
+            top_n=30,
+            min_turnover_cr=wl_min_turn,
+            require_above_sma50=wl_above_50,
+            max_pct_from_high=-15.0 if wl_near_high else None,
+            require_positive_rs=wl_pos_rs,
+        )
+        if watchlist_df.empty:
+            st.info("No stocks pass the current Watchlist hygiene filters.")
+        else:
+            wl_cols = [
+                "symbol",
+                "industry",
+                "cap_bucket",
+                "close",
+                "conviction_score",
+                "score",
+                "deliv_per",
+                "deliv_vol_ratio",
+                "mansfield_rs",
+                "signals",
+            ]
+            st.dataframe(
+                watchlist_df[wl_cols].rename(
+                    columns={
+                        "symbol": "Symbol",
+                        "industry": "Sector",
+                        "cap_bucket": "Cap",
+                        "close": "Close",
+                        "conviction_score": "Conviction",
+                        "score": f"A/D ({window}D)",
+                        "deliv_per": "Deliv %",
+                        "deliv_vol_ratio": "Deliv Ratio",
+                        "mansfield_rs": "RS vs Nifty50",
+                        "signals": "Why Flagged",
+                    }
+                ),
+                column_config={
+                    "Conviction": st.column_config.NumberColumn(
+                        "Conviction",
+                        format="%.1f",
+                        help="Multi-factor setup score (0-100) combining A/D, Sector Tailwind, Triggers, RS, and F&O/Deals.",
+                    ),
+                    "Close": st.column_config.NumberColumn("Close", format="%.2f"),
+                    f"A/D ({window}D)": st.column_config.NumberColumn(f"A/D ({window}D)", format="%.1f"),
+                    "Deliv %": st.column_config.NumberColumn("Deliv %", format="%.1f%%"),
+                    "Deliv Ratio": st.column_config.NumberColumn("Deliv Ratio", format="%.2fx"),
+                    "RS vs Nifty50": st.column_config.NumberColumn("RS vs Nifty50", format="%.2f"),
+                },
+                use_container_width=True,
+                hide_index=True,
+            )
 
     # 3. Stock Detail Chart
     st.subheader("3. Stock Drill-Down")
-    symbols = sec_stocks["symbol"].tolist()
+    source_choice = st.radio(
+        "Inspect Stock From",
+        ["Selected Sector", "Top 30 Watchlist"],
+        horizontal=True,
+        help="Choose whether the stock dropdown lists stocks from the selected sector or the Top 30 Watchlist.",
+    )
+    if source_choice == "Top 30 Watchlist" and not watchlist_df.empty:
+        symbols = watchlist_df["symbol"].tolist()
+    else:
+        symbols = sec_stocks["symbol"].tolist()
     if symbols:
         selected_symbol = st.selectbox(
             "Select Stock",

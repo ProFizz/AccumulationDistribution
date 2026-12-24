@@ -86,7 +86,11 @@ Displays **Heatmap (5D/20D/60D)** tiles, a **Rotation Quadrant** scatter plot, a
 
 ---
 
-### Section 2: Sector Constituents (Stock Drill-Down Table)
+### Section 2: Stock Screening & Top 30 Watchlist
+Section 2 provides two tabs:
+- **By Selected Sector:** Drill down into all stocks in the chosen sector (with columns ordered from primary decision metrics on the left to supporting details on the right).
+- **Top 30 Watchlist (All Sectors):** Cross-sector scanner ranking the top 30 high-conviction setups passing configurable hygiene filters (`Min Turnover ₹ 5 Cr`, `> 50 DMA`, `Within 15% of High`, `RS > 0 vs Nifty 50`). Each stock gets a `Conviction` score (`0–100`) and a **`Why Flagged`** summary (e.g., `AD:74 • DMFR+ • Sector↑ • PP(5D) • RS+ • Long Buildup`).
+
 #### Quick Signal Filters
 - **Pocket Pivot (last 5D):** Up-day where volume > highest down-day volume of the prior 10 sessions (O'Neil/Morales early base accumulation).
 - **Wyckoff Absorption (last 5D):** Tight price (`|return| <= 1.5%`) + strong close (`CLV >= 0.30`) + delivery spike (`>= 1.5x` 20D avg) + `Delivery % >= 55%`.
@@ -109,6 +113,7 @@ Displays **Heatmap (5D/20D/60D)** tiles, a **Rotation Quadrant** scatter plot, a
 ---
 
 ### Section 3: Stock Chart & Disclosures
+- **Inspect Stock From:** Switch between `Selected Sector` and `Top 30 Watchlist` in the stock dropdown.
 - **5-Indicator Strip:** Latest `50 DMA`, `Pocket Pivots (20D) ▲`, `Wyckoff Absorption (20D) ◆`, `Latest Delivery %`, and `Cumulative A/D (CLV)`.
 - **3-Panel Interactive Chart:**
   1. Candlestick + `50 DMA` + `Pocket Pivot (▲)` & `Absorption (◆)` markers.

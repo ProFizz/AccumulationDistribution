@@ -1,7 +1,11 @@
 import pandas as pd
 
 from src.analytics.ad_scoring import compute_ad_scores
-from src.analytics.sector_agg import compute_sector_summary, compute_stock_snapshot
+from src.analytics.sector_agg import (
+    compute_sector_summary,
+    compute_stock_snapshot,
+    compute_top_watchlist,
+)
 
 
 def _make_two_sector_df(days: int = 22) -> pd.DataFrame:
@@ -63,3 +67,18 @@ def test_stock_snapshot_has_expected_columns():
     assert {"symbol", "industry", "score", "net_ad_days", "cmf", "dmfr", "label"}.issubset(
         snap.columns
     )
+
+
+def test_compute_top_watchlist_filters_and_ranks():
+    raw = _make_two_sector_df()
+    scored = compute_ad_scores(raw, windows=(5, 20, 60), primary_window=20)
+    summary = compute_sector_summary(scored, windows=(5, 20, 60), primary_window=20)
+    snap = compute_stock_snapshot(scored, window=20)
+    snap["turnover"] = 10e7  # 10 Cr
+    snap["mansfield_rs"] = [3.5, -2.0]
+
+    wl = compute_top_watchlist(snap, summary, top_n=30, min_turnover_cr=5.0)
+    assert len(wl) == 1
+    assert wl.iloc[0]["symbol"] == "BULL1"
+    assert wl.iloc[0]["conviction_score"] > 0
+    assert "signals" in wl.columns
