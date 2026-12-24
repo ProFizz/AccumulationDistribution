@@ -10,6 +10,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from src.ingestion.corporate_pipeline import run_corporate_disclosures_ingestion
 from src.ingestion.deals_fiidii_pipeline import run_deals_and_fiidii_ingestion
 from src.ingestion.eod_pipeline import run_eod_ingestion, sync_to_latest
+from src.ingestion.fo_pipeline import run_fo_ingestion, sync_fo_to_latest
 from src.ingestion.index_pipeline import run_index_ingestion, sync_index_to_latest
 
 
@@ -39,11 +40,18 @@ def main() -> None:
             print(f"Index ingestion complete: {idx_path}")
         except Exception as exc:
             print(f"[INDEX WARN] {trade_date.isoformat()}: {exc}")
+        try:
+            fo_path = run_fo_ingestion(trade_date, force=args.force)
+            print(f"F&O ingestion complete: {fo_path}")
+        except Exception as exc:
+            print(f"[FO WARN] {trade_date.isoformat()}: {exc}")
     else:
         ingested, skipped = sync_to_latest(force=args.force)
         print(f"Sync complete: {ingested} ingested, {skipped} skipped.")
         idx_ingested, idx_skipped = sync_index_to_latest(force=args.force)
         print(f"Index sync complete: {idx_ingested} ingested, {idx_skipped} skipped.")
+        fo_ingested, fo_skipped = sync_fo_to_latest(force=args.force)
+        print(f"F&O sync complete: {fo_ingested} ingested, {fo_skipped} skipped.")
 
     run_deals_and_fiidii_ingestion(force=args.force)
     run_corporate_disclosures_ingestion(lookback_days=30, force=args.force)

@@ -14,6 +14,7 @@ It tracks positional institutional footprints using NSE Delivery Volume, Closing
   - NSE `sec_bhavdata_full` (Delivery Quantity & Delivery %)
   - NSE Index Constituents (Nifty Total Market 750, Nifty 500, Large/Mid/Small/Micro-Cap buckets)
   - NSE Index EOD (`ind_close_all` — Nifty 50 & Sectoral Indices)
+  - NSE UDiFF F&O Bhavcopy (Futures OI, Option OI, PCR, Call/Put Walls) & On-Demand Option Chain
   - NSE Bulk & Block Deals, FII/DII Daily Cash Flow, SEBI PIT/SAST Disclosures, and On-Demand Shareholding Patterns
 
 ---
@@ -93,11 +94,15 @@ Displays **Heatmap (5D/20D/60D)** tiles, a **Rotation Quadrant** scatter plot, a
 - **Within 15% of High:** Leadership filter (`% vs High >= -15%`).
 - **Outperforming Nifty 50:** Mansfield Relative Strength `> 0`.
 - **Has Bulk/Block Deal / Has Insider/SAST Buy:** Cross-verifies accumulation with official exchange deal prints or SEBI PIT/SAST filings.
+- **F&O Stocks Only:** Filters to stocks in the NSE Futures & Options segment.
 
 #### Key Stock Metrics
 - **RS vs Nifty50:** Mansfield Relative Strength (`%`). Positive = outperforming Nifty 50 relative to its 50D RS baseline.
 - **Deliv % & Deliv Ratio:** Latest delivery percentage and today's delivery quantity divided by its 20D average (`> 1.5x` signals abnormal institutional activity).
 - **Net A/D:** O'Neil-style count of higher-volume up-days minus higher-volume down-days.
+- **PCR (OI):** Put-Call Ratio (`Total Put OI / Total Call OI`). Rising PCR (`> 1.0`) alongside high delivery % signals Put-writing support underneath the stock.
+- **F&O Buildup:** Futures OI + Price matrix (`Long Buildup`, `Short Covering`, `Short Buildup`, `Long Unwinding`).
+- **Put Wall / Call Wall:** Option strikes with the highest Put OI (institutional support floor) and highest Call OI (resistance ceiling).
 - **DMFR (`-1` to `+1`):** Delivery Money Flow Ratio—weights Closing Location Value (`CLV`) by **delivered value** rather than total volume.
 - **A/D Score (`0–100`):** Composite blend of **30% O'Neil A/D + 30% CMF + 40% DMFR**.
 
@@ -109,4 +114,4 @@ Displays **Heatmap (5D/20D/60D)** tiles, a **Rotation Quadrant** scatter plot, a
   1. Candlestick + `50 DMA` + `Pocket Pivot (▲)` & `Absorption (◆)` markers.
   2. Volume bars + `Delivery %` overlay.
   3. **Cumulative A/D Line** — look for a steadily rising A/D line while price consolidates or forms higher lows.
-- **Disclosures & Shareholding:** Displays recent Bulk/Block Deals, Insider (PIT), and SAST Reg 29 filings when present, plus an on-demand **Load Quarterly Shareholding Pattern** button.
+- **Disclosures, Shareholding & Option Chain:** Displays recent Bulk/Block Deals, Insider (PIT), and SAST Reg 29 filings when present, plus on-demand **Load Quarterly Shareholding Pattern** and **Load Option Chain** (for F&O stocks) buttons.

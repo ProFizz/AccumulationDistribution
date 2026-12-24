@@ -1,5 +1,6 @@
 import json
 
+from src.analytics.ad_scoring import load_stock_disclosures_from_duckdb
 from src.ingestion.corporate_pipeline import parse_pit_json, parse_sast_json, parse_shp_json
 
 
@@ -75,3 +76,9 @@ def test_parse_shp_json(tmp_path):
     df = parse_shp_json(f, "TCS")
     assert len(df) == 1
     assert df.iloc[0]["promoter_pct"] == 52.40
+
+
+def test_load_stock_disclosures_returns_tuple_when_missing_db(tmp_path):
+    pit_df, sast_df = load_stock_disclosures_from_duckdb("TCS", db_path=tmp_path / "none.duckdb")
+    assert pit_df.empty
+    assert sast_df.empty

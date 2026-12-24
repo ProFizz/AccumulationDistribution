@@ -18,6 +18,7 @@ FIIDII_PARQUET_DIR = PROCESSED_DIR / "fiidii"
 PIT_PARQUET_DIR = PROCESSED_DIR / "pit"
 SAST_PARQUET_DIR = PROCESSED_DIR / "sast"
 SHP_PARQUET_DIR = PROCESSED_DIR / "shp"
+FO_PARQUET_DIR = PROCESSED_DIR / "fo"
 
 # Universe & Timeframes
 DEFAULT_SERIES = "EQ"
@@ -63,6 +64,10 @@ NSE_SAST_API_URL = (
 NSE_SHP_API_URL = (
     "https://www.nseindia.com/api/corporate-share-holdings-master?index=equities&symbol={symbol}"
 )
+NSE_FO_BHAVCOPY_URL = (
+    "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_{date_str}_F_0000.csv.zip"
+)
+NSE_OPTION_CHAIN_URL = "https://www.nseindia.com/api/option-chain-equities?symbol={symbol}"
 NSE_BHAVCOPY_UDIFF_URL = (
     "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_{date_str}_F_0000.csv.zip"
 )

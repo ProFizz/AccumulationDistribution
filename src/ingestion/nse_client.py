@@ -15,9 +15,11 @@ from config.settings import (
     NSE_BULK_DEALS_URL,
     NSE_DELIVERY_URL,
     NSE_FIIDII_API_URL,
+    NSE_FO_BHAVCOPY_URL,
     NSE_HOME_URL,
     NSE_INDEX_CLOSE_URL,
     NSE_NIFTY500_URL,
+    NSE_OPTION_CHAIN_URL,
     NSE_PIT_API_URL,
     NSE_SAST_API_URL,
     NSE_SHP_API_URL,
@@ -230,6 +232,43 @@ class NSEClient:
 
         self._ensure_session()
         url = NSE_SHP_API_URL.format(symbol=quote(clean_sym))
+        resp = self.session.get(url, timeout=self.timeout)
+        resp.raise_for_status()
+        out_path.write_bytes(resp.content)
+        return out_path
+
+    def download_fo_bhavcopy(self, trade_date: date, force: bool = False) -> Path:
+        """Download and extract UDiFF F&O Bhavcopy CSV for a given trade date."""
+        RAW_DIR.mkdir(parents=True, exist_ok=True)
+        date_str = trade_date.strftime("%Y%m%d")
+        out_path = RAW_DIR / f"fo_bhavcopy_{date_str}.csv"
+        if out_path.exists() and not force:
+            return out_path
+
+        self._ensure_session()
+        url = NSE_FO_BHAVCOPY_URL.format(date_str=date_str)
+        resp = self.session.get(url, timeout=self.timeout)
+        resp.raise_for_status()
+
+        with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
+            csv_names = [n for n in zf.namelist() if n.lower().endswith(".csv")]
+            if not csv_names:
+                raise ValueError(f"No CSV found inside F&O Bhavcopy zip for {trade_date}")
+            out_path.write_bytes(zf.read(csv_names[0]))
+
+        return out_path
+
+    def download_option_chain(self, symbol: str, tag_date: date | None = None, force: bool = False) -> Path:
+        """Download Option Chain JSON for a single F&O symbol (on-demand)."""
+        RAW_DIR.mkdir(parents=True, exist_ok=True)
+        clean_sym = symbol.strip().upper()
+        d = tag_date or date.today()
+        out_path = RAW_DIR / f"oc_{clean_sym}_{d.strftime('%Y%m%d')}.json"
+        if out_path.exists() and not force:
+            return out_path
+
+        self._ensure_session()
+        url = NSE_OPTION_CHAIN_URL.format(symbol=quote(clean_sym))
         resp = self.session.get(url, timeout=self.timeout)
         resp.raise_for_status()
         out_path.write_bytes(resp.content)

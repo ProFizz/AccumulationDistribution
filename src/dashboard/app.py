@@ -13,16 +13,19 @@ if str(PROJECT_ROOT) not in sys.path:
 from config.settings import DEFAULT_SERIES, DUCKDB_PATH
 from src.analytics.ad_scoring import (
     attach_relative_strength,
+    classify_oi_buildup,
     compute_ad_scores,
     load_benchmark_from_duckdb,
     load_deals_summary_from_duckdb,
     load_eod_from_duckdb,
     load_fiidii_summary_from_duckdb,
+    load_fo_summary_from_duckdb,
     load_insider_summary_from_duckdb,
     load_stock_deals_from_duckdb,
     load_stock_disclosures_from_duckdb,
 )
 from src.ingestion.corporate_pipeline import fetch_and_cache_shp
+from src.ingestion.fo_pipeline import fetch_option_chain_snapshot
 from src.analytics.sector_agg import (
     SECTOR_WINDOWS,
     compute_sector_summary,
@@ -320,6 +323,19 @@ def main() -> None:
     else:
         stock_snap["insider_sast_buys"] = 0
 
+    fo_summary = load_fo_summary_from_duckdb(as_of_date=latest_date, db_path=DUCKDB_PATH)
+    if not fo_summary.empty:
+        stock_snap = stock_snap.merge(fo_summary, on="symbol", how="left")
+        stock_snap["fo_buildup"] = [
+            classify_oi_buildup(r, chg)
+            for r, chg in zip(stock_snap["daily_ret"], stock_snap["fut_oi_chg"])
+        ]
+    else:
+        stock_snap["pcr_oi"] = None
+        stock_snap["fo_buildup"] = None
+        stock_snap["max_put_oi_strike"] = None
+        stock_snap["max_call_oi_strike"] = None
+
     fiidii_summary = load_fiidii_summary_from_duckdb(db_path=DUCKDB_PATH)
 
     if min_turnover_cr > 0:
@@ -498,7 +514,7 @@ def main() -> None:
     )
     sec_stocks = stock_snap[stock_snap["industry"] == selected_sector].copy()
 
-    f1, f2, f3, f4, f5, f6, f7 = st.columns(7)
+    f1, f2, f3, f4, f5, f6, f7, f8 = st.columns(8)
     if f1.checkbox(
         "Pocket Pivot (last 5D)",
         help=(
@@ -550,6 +566,11 @@ def main() -> None:
         help="Filters to stocks with recent SEBI PIT Insider or SAST Reg 29 buy/acquisition filings.",
     ):
         sec_stocks = sec_stocks[sec_stocks["insider_sast_buys"] > 0]
+    if f8.checkbox(
+        "F&O Stocks Only",
+        help="Filters to stocks in the NSE Futures & Options segment (have PCR, OI Buildup, and Option Chain).",
+    ):
+        sec_stocks = sec_stocks[sec_stocks["pcr_oi"].notna()]
 
     stock_cols = [
         "symbol",
@@ -566,6 +587,10 @@ def main() -> None:
         "absorption_days_20",
         "deal_count_20d",
         "insider_sast_buys",
+        "pcr_oi",
+        "fo_buildup",
+        "max_put_oi_strike",
+        "max_call_oi_strike",
         "dmfr",
         "score",
         "label",
@@ -587,6 +612,10 @@ def main() -> None:
                 "absorption_days_20": "Abs (20D)",
                 "deal_count_20d": "Deals",
                 "insider_sast_buys": "Insider/SAST",
+                "pcr_oi": "PCR (OI)",
+                "fo_buildup": "F&O Buildup",
+                "max_put_oi_strike": "Put Wall",
+                "max_call_oi_strike": "Call Wall",
                 "dmfr": f"DMFR ({window}D)",
                 "score": f"A/D Score ({window}D)",
                 "label": "Status",
@@ -648,6 +677,25 @@ def main() -> None:
                 "Insider/SAST",
                 format="%d",
                 help="Recent SEBI PIT Insider or SAST Reg 29 buy/acquisition filings.",
+            ),
+            "PCR (OI)": st.column_config.NumberColumn(
+                "PCR (OI)",
+                format="%.2f",
+                help="Put-Call Ratio (Total Put OI / Total Call OI). Rising PCR (>1.0) signals strong Put writing support.",
+            ),
+            "F&O Buildup": st.column_config.TextColumn(
+                "F&O Buildup",
+                help="Futures OI + Price: Long Buildup confirms accumulation; Short Covering = shorts exiting.",
+            ),
+            "Put Wall": st.column_config.NumberColumn(
+                "Put Wall",
+                format="%.0f",
+                help="Option strike with highest Put Open Interest (institutional support floor).",
+            ),
+            "Call Wall": st.column_config.NumberColumn(
+                "Call Wall",
+                format="%.0f",
+                help="Option strike with highest Call Open Interest (institutional resistance ceiling).",
             ),
             f"DMFR ({window}D)": st.column_config.NumberColumn(
                 f"DMFR ({window}D)",
@@ -739,6 +787,20 @@ def main() -> None:
                     st.dataframe(shp_df, use_container_width=True, hide_index=True)
             except Exception as exc:
                 st.warning(f"Could not fetch Shareholding Pattern from NSE: {exc}")
+
+        is_fo = stock_snap.loc[stock_snap["symbol"] == selected_symbol, "pcr_oi"].notna().any()
+        if is_fo and st.button(
+            f"Load Option Chain ({selected_symbol})",
+            help="Fetches near-expiry strike-by-strike Call/Put OI and IV from NSE on demand.",
+        ):
+            try:
+                oc_df = fetch_option_chain_snapshot(selected_symbol)
+                if oc_df.empty:
+                    st.info("No option chain records returned by NSE for this symbol.")
+                else:
+                    st.dataframe(oc_df, use_container_width=True, hide_index=True)
+            except Exception as exc:
+                st.warning(f"Could not fetch Option Chain from NSE: {exc}")
 
 
 if __name__ == "__main__":

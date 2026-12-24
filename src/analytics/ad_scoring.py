@@ -246,6 +246,124 @@ def load_stock_disclosures_from_duckdb(
     return pit_df, sast_df
 
 
+def classify_oi_buildup(daily_ret: float, fut_oi_chg: float) -> str | None:
+    """Classify Futures OI + Price action into Long/Short Buildup or Covering/Unwinding."""
+    if pd.isna(daily_ret) or pd.isna(fut_oi_chg) or fut_oi_chg == 0:
+        return None
+    if daily_ret >= 0 and fut_oi_chg > 0:
+        return "Long Buildup"
+    if daily_ret >= 0 and fut_oi_chg < 0:
+        return "Short Covering"
+    if daily_ret < 0 and fut_oi_chg > 0:
+        return "Short Buildup"
+    return "Long Unwinding"
+
+
+def load_fo_summary_from_duckdb(
+    as_of_date: pd.Timestamp | None = None,
+    db_path: Path = DUCKDB_PATH,
+) -> pd.DataFrame:
+    """Load latest-date Futures OI change, Option PCR, and Max Call/Put OI strikes."""
+    if not db_path.exists():
+        return pd.DataFrame()
+    try:
+        with duckdb.connect(str(db_path), read_only=True) as con:
+            if as_of_date is not None:
+                df = con.execute(
+                    """
+                    SELECT symbol, fut_oi_chg, fut_oi_chg_pct, pcr_oi, max_put_oi_strike, max_call_oi_strike
+                    FROM fo_data
+                    WHERE trade_date = ?
+                    """,
+                    [pd.Timestamp(as_of_date)],
+                ).df()
+                if not df.empty:
+                    return df
+            return con.execute(
+                """
+                SELECT symbol, fut_oi_chg, fut_oi_chg_pct, pcr_oi, max_put_oi_strike, max_call_oi_strike
+                FROM fo_data
+                WHERE trade_date = (SELECT MAX(trade_date) FROM fo_data)
+                """
+            ).df()
+    except duckdb.CatalogException:
+        return pd.DataFrame()
+
+    with duckdb.connect(str(db_path), read_only=True) as con:
+        try:
+            pit_df = con.execute(
+                """
+                SELECT intim_date, acq_name, person_category, tx_type, acq_mode, quantity, after_pct
+                FROM pit_data
+                WHERE symbol = ?
+                ORDER BY intim_date DESC
+                LIMIT 15
+                """,
+                [symbol],
+            ).df()
+        except duckdb.CatalogException:
+            pass
+        try:
+            sast_df = con.execute(
+                """
+                SELECT filing_date, acquirer_name, tx_type, shares_acq, pct_acq, total_pct_after
+                FROM sast_data
+                WHERE symbol = ?
+                ORDER BY filing_date DESC
+                LIMIT 15
+                """,
+                [symbol],
+            ).df()
+        except duckdb.CatalogException:
+            pass
+
+    return pit_df, sast_df
+
+
+def classify_oi_buildup(daily_ret: float, fut_oi_chg: float) -> str | None:
+    """Classify Futures OI + Price action into Long/Short Buildup or Covering/Unwinding."""
+    if pd.isna(daily_ret) or pd.isna(fut_oi_chg) or fut_oi_chg == 0:
+        return None
+    if daily_ret >= 0 and fut_oi_chg > 0:
+        return "Long Buildup"
+    if daily_ret >= 0 and fut_oi_chg < 0:
+        return "Short Covering"
+    if daily_ret < 0 and fut_oi_chg > 0:
+        return "Short Buildup"
+    return "Long Unwinding"
+
+
+def load_fo_summary_from_duckdb(
+    as_of_date: pd.Timestamp | None = None,
+    db_path: Path = DUCKDB_PATH,
+) -> pd.DataFrame:
+    """Load latest-date Futures OI change, Option PCR, and Max Call/Put OI strikes."""
+    if not db_path.exists():
+        return pd.DataFrame()
+    try:
+        with duckdb.connect(str(db_path), read_only=True) as con:
+            if as_of_date is not None:
+                df = con.execute(
+                    """
+                    SELECT symbol, fut_oi_chg, fut_oi_chg_pct, pcr_oi, max_put_oi_strike, max_call_oi_strike
+                    FROM fo_data
+                    WHERE trade_date = ?
+                    """,
+                    [pd.Timestamp(as_of_date)],
+                ).df()
+                if not df.empty:
+                    return df
+            return con.execute(
+                """
+                SELECT symbol, fut_oi_chg, fut_oi_chg_pct, pcr_oi, max_put_oi_strike, max_call_oi_strike
+                FROM fo_data
+                WHERE trade_date = (SELECT MAX(trade_date) FROM fo_data)
+                """
+            ).df()
+    except duckdb.CatalogException:
+        return pd.DataFrame()
+
+
 def classify_ad_score(score: float) -> str:
     """Map a 0-100 composite A/D score into a qualitative label."""
     if pd.isna(score):
