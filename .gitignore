@@ -1,0 +1,18 @@
+# Virtual environment
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local market data & DuckDB (regenerated via scripts/run_daily.py or backfill.py)
+data/raw/
+data/processed/
+data/db/
+data/reference/
+
+# IDE / OS / Internal notes
+HowToUseGuide.txt
+.vscode/
+.DS_Store
+Thumbs.db

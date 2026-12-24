@@ -1,0 +1,65 @@
+import pandas as pd
+
+from src.analytics.ad_scoring import compute_ad_scores
+from src.analytics.sector_agg import compute_sector_summary, compute_stock_snapshot
+
+
+def _make_two_sector_df(days: int = 22) -> pd.DataFrame:
+    dates = pd.date_range("2026-01-01", periods=days, freq="B")
+    rows = []
+    for sym, industry, bullish in [("BULL1", "IT", True), ("BEAR1", "Metals", False)]:
+        price = 100.0
+        for i, dt in enumerate(dates):
+            prev_close = price
+            close = price + (1.0 if bullish else -1.0)
+            high = max(close, prev_close) + 0.2
+            low = min(close, prev_close) - 0.2
+            volume = 1000 + i * 50
+            rows.append(
+                {
+                    "trade_date": dt,
+                    "symbol": sym,
+                    "series": "EQ",
+                    "company_name": f"{sym} Corp",
+                    "industry": industry,
+                    "in_nifty500": True,
+                    "open": prev_close,
+                    "high": high,
+                    "low": low,
+                    "close": close,
+                    "prev_close": prev_close,
+                    "volume": volume,
+                    "turnover": close * volume,
+                    "trades": 100,
+                    "deliv_qty": volume * 0.6,
+                    "deliv_per": 60.0,
+                }
+            )
+            price = close
+    return pd.DataFrame(rows)
+
+
+def test_sector_summary_ranks_accumulation_above_distribution():
+    raw = _make_two_sector_df()
+    scored = compute_ad_scores(raw, windows=(5, 20, 60), primary_window=20)
+    summary = compute_sector_summary(scored, windows=(5, 20, 60), primary_window=20)
+
+    assert len(summary) == 2
+    assert summary.iloc[0]["industry"] == "IT"
+    assert summary.iloc[0]["pct_accumulation"] == 100.0
+    assert "rotation_5_20" in summary.columns
+    assert "pp_stocks_5d" in summary.columns
+    assert "abs_stocks_5d" in summary.columns
+    assert summary.iloc[1]["industry"] == "Metals"
+    assert summary.iloc[1]["pct_distribution"] == 100.0
+
+
+def test_stock_snapshot_has_expected_columns():
+    raw = _make_two_sector_df()
+    scored = compute_ad_scores(raw, windows=(5, 20, 60), primary_window=20)
+    snap = compute_stock_snapshot(scored, window=20)
+
+    assert len(snap) == 2
+    assert {"symbol", "industry", "score", "net_ad_days", "cmf", "dmfr", "label"}.issubset(
+        snap.columns
+    )
