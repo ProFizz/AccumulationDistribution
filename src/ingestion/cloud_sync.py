@@ -2,6 +2,7 @@ import io
 import os
 import shutil
 import tarfile
+import tempfile
 from pathlib import Path
 
 import duckdb
@@ -64,12 +65,8 @@ def download_data_branch_snapshot(
         return False
     resp.raise_for_status()
 
-    extract_root = target_base / ".tmp_data_extract"
-    if extract_root.exists():
-        shutil.rmtree(extract_root)
-    extract_root.mkdir(parents=True, exist_ok=True)
-
-    try:
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        extract_root = Path(tmp_dir)
         with tarfile.open(fileobj=io.BytesIO(resp.content), mode="r:gz") as tf:
             tf.extractall(extract_root)
 
@@ -88,8 +85,6 @@ def download_data_branch_snapshot(
                 dst_sub.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copytree(src_sub, dst_sub, dirs_exist_ok=True)
         return True
-    finally:
-        shutil.rmtree(extract_root, ignore_errors=True)
 
 
 def ensure_cloud_data(force_refresh: bool = False) -> bool:
