@@ -26,6 +26,9 @@ if (-not $SkipFetch) {
     }
     if ($LASTEXITCODE -ne 0) {
         Write-Warning "Data sync exited with code $LASTEXITCODE. Launching dashboard with existing data..."
+    } else {
+        Write-Host "Syncing updated data snapshot to GitHub 'data' branch..." -ForegroundColor Cyan
+        & (Join-Path $ProjectRoot "scripts\push_data.ps1") -SkipFetch
     }
 }
 
