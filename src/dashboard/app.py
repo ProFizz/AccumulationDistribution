@@ -249,25 +249,47 @@ def _render_clickable_grid(
     id_col: str = "Symbol",
     pinned_width: int = 120,
     height: int = 420,
+    show_filters: bool = False,
 ) -> str | None:
     """Render an AgGrid table with no checkboxes where clicking any row returns id_col."""
-    gb = GridOptionsBuilder.from_dataframe(df)
-    gb.configure_default_column(resizable=True, sortable=True, filter=True)
+    grid_df = df.copy()
+    for col in grid_df.select_dtypes(include=["float", "float32", "float64"]).columns:
+        grid_df[col] = grid_df[col].round(2)
+
+    gb = GridOptionsBuilder.from_dataframe(grid_df)
+    gb.configure_default_column(
+        resizable=True,
+        sortable=True,
+        filter=show_filters,
+        floatingFilter=show_filters,
+        suppressHeaderMenuButton=not show_filters,
+        wrapHeaderText=True,
+        autoHeaderHeight=True,
+        cellStyle={"textAlign": "left"},
+        headerClass="ag-left-aligned-header",
+    )
     gb.configure_selection(selection_mode="single", use_checkbox=False)
-    for col in df.columns:
-        kwargs: dict = {}
+    for col in grid_df.columns:
+        col_width = max(95, len(str(col)) * 10 + 36)
+        kwargs: dict = {
+            "type": [],
+            "cellStyle": {"textAlign": "left"},
+            "width": col_width,
+            "minWidth": col_width,
+        }
         if col in header_tooltips:
             kwargs["headerTooltip"] = header_tooltips[col]
         if col == id_col:
             kwargs["pinned"] = "left"
-            kwargs["width"] = pinned_width
+            kwargs["width"] = max(pinned_width, col_width)
+            kwargs["minWidth"] = max(pinned_width, col_width)
         gb.configure_column(col, **kwargs)
 
     resp = AgGrid(
-        df,
+        grid_df,
         gridOptions=gb.build(),
         update_on=["selectionChanged"],
-        height=min(height, max(180, 38 * (len(df) + 2))),
+        height=min(height, max(180, 38 * (len(grid_df) + 2))),
         theme="streamlit",
         key=key,
     )
@@ -495,6 +517,12 @@ def main() -> None:
             "Abs (5D)": "Number of stocks in this sector with a Wyckoff Absorption day in the last 5 sessions.",
             "Status": "Qualitative A/D band for the selected primary timeframe.",
         }
+        sec1_filters = st.toggle(
+            "🔍 Column Filters",
+            value=False,
+            key="sec1_col_filters",
+            help="Show or hide column search/filter boxes in the Sector table.",
+        )
         clicked_tbl_sector = _render_clickable_grid(
             sector_display_df,
             key="sector_summary_grid",
@@ -502,13 +530,21 @@ def main() -> None:
             id_col="Sector / Industry",
             pinned_width=185,
             height=580,
+            show_filters=sec1_filters,
         )
         if clicked_tbl_sector and clicked_tbl_sector != st.session_state.get("last_clicked_tbl_sector"):
             st.session_state["last_clicked_tbl_sector"] = clicked_tbl_sector
             clicked_sector = clicked_tbl_sector
 
     # 2. Filtered Stock List & Top 30 Watchlist
-    st.subheader("2. Stock Screening & Top 30 Watchlist")
+    h2_col, f2_col = st.columns([4, 1])
+    h2_col.subheader("2. Stock Screening & Top 30 Watchlist")
+    sec2_filters = f2_col.toggle(
+        "🔍 Column Filters",
+        value=False,
+        key="sec2_col_filters",
+        help="Show or hide column search/filter boxes in the Stock & Watchlist tables.",
+    )
     sectors = sector_summary["industry"].tolist()
     if not sectors:
         st.info("No sectors match the current sidebar filters.")
@@ -668,6 +704,7 @@ def main() -> None:
             sec_display_df,
             key=f"sector_stocks_grid_{selected_sector}",
             header_tooltips=sec_tooltips,
+            show_filters=sec2_filters,
         )
         if clicked_sec_sym and clicked_sec_sym != st.session_state.get("last_clicked_sec_sym"):
             st.session_state["last_clicked_sec_sym"] = clicked_sec_sym
@@ -765,6 +802,7 @@ def main() -> None:
                 wl_display_df,
                 key="watchlist_grid",
                 header_tooltips=wl_tooltips,
+                show_filters=sec2_filters,
             )
             if clicked_wl_sym and clicked_wl_sym != st.session_state.get("last_clicked_wl_sym"):
                 st.session_state["last_clicked_wl_sym"] = clicked_wl_sym
