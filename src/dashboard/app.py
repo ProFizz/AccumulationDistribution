@@ -25,6 +25,7 @@ from src.analytics.ad_scoring import (
     load_stock_deals_from_duckdb,
     load_stock_disclosures_from_duckdb,
 )
+from src.ingestion.cloud_sync import ensure_cloud_data
 from src.ingestion.corporate_pipeline import fetch_and_cache_shp
 from src.ingestion.fo_pipeline import fetch_option_chain_snapshot
 from src.analytics.sector_agg import (
@@ -306,12 +307,15 @@ def _render_clickable_grid(
 def main() -> None:
     st.title("NSE Sector-Wise Accumulation & Distribution Dashboard")
 
-    if not DUCKDB_PATH.exists():
-        st.error(f"DuckDB not found at `{DUCKDB_PATH}`. Run Phase 1 ingestion first.")
+    if not ensure_cloud_data():
+        st.error(
+            f"DuckDB not found at `{DUCKDB_PATH}` and no GitHub `data` branch snapshot was found. "
+            "Run Phase 1 ingestion (`scripts/run_daily.py`) or push your `data` branch first."
+        )
         return
 
     with st.expander("Filters", expanded=True):
-        fc1, fc2, fc3, fc4, fc5 = st.columns([1.5, 1.0, 0.9, 1.1, 1.8])
+        fc1, fc2, fc3, fc4, fc5, fc6 = st.columns([1.4, 0.9, 0.8, 1.0, 1.7, 0.7])
         universe_opt = fc1.selectbox(
             "Universe",
             ["Nifty Total Market (750)", "Nifty 500", "All EQ/BE"],
@@ -370,6 +374,11 @@ def main() -> None:
                 "Small (Smallcap 250), Micro (Microcap 250), and Other (<750)."
             ),
         )
+        fc6.write("")
+        if fc6.button("🔄 Refresh", help="Clear cache and re-sync latest data snapshot."):
+            ensure_cloud_data(force_refresh=True)
+            st.cache_data.clear()
+            st.rerun()
 
     series_filter = DEFAULT_SERIES if series_opt == "EQ only" else None
 

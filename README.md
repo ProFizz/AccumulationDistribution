@@ -50,6 +50,24 @@ python -m pytest -v
 
 ---
 
+## Cloud Hosting (Streamlit Community Cloud + Laptop Cron)
+You can host the UI 24/7 for free on **Streamlit Community Cloud** while keeping NSE data ingestion on your home Linux/Windows laptop (avoiding cloud IP `403` blocks):
+
+1. **Push your data snapshot** to the `data` branch (from Windows or Linux):
+   ```powershell
+   .\scripts\push_data.ps1
+   ```
+   On Linux (`cron` at 6:30 PM IST Mon–Fri):
+   ```cron
+   30 18 * * 1-5 /home/<user>/AccumulationDistribution/scripts/push_data.sh >> /home/<user>/nse_ad_cron.log 2>&1
+   ```
+2. **Deploy on `share.streamlit.io`:**
+   - Repository: `ProFizz/AccumulationDistribution`, Branch: `main`, Main file path: `src/dashboard/app.py`.
+   - On startup, `app.py` automatically downloads `data/processed/` and `data/reference/` from the `data` branch and builds DuckDB views.
+   - Click **🔄 Refresh** in the top filter bar anytime to pull newly pushed data.
+
+---
+
 ## Dashboard Guide: Filters, Indicators & Interpretation
 
 ### Top Filters Bar
