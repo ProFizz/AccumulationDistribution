@@ -437,6 +437,7 @@ def _render_accumulation_monitor(monitor: dict, breadth_hist: pd.DataFrame, wind
         curr_col = f"{curr_str} (₹ Cr)"
         s_tbl, s_chart = st.columns([1.1, 1.2])
         with s_tbl:
+            st.caption("ℹ️ All sectors sorted by accumulating stock count (`Stocks`), showing T-1 vs T ₹ Cr and daily shift.")
             sec_tbl = sector_flow_df[["sector", "count", "prev_cr", "curr_cr", "diff_cr"]].rename(
                 columns={
                     "sector": "Sector",
@@ -467,6 +468,7 @@ def _render_accumulation_monitor(monitor: dict, breadth_hist: pd.DataFrame, wind
             )
 
         with s_chart:
+            st.caption("ℹ️ Top 15 biggest day-over-day rupee movers (green = inflow vs. yesterday, red = outflow/cooling).")
             top_diff = sector_flow_df.reindex(
                 sector_flow_df["diff_cr"].abs().sort_values(ascending=False).index
             ).head(15).iloc[::-1]
