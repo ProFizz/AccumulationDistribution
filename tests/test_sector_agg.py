@@ -2,6 +2,8 @@ import pandas as pd
 
 from src.analytics.ad_scoring import compute_ad_scores
 from src.analytics.sector_agg import (
+    compute_accumulation_monitor,
+    compute_breadth_history,
     compute_sector_summary,
     compute_stock_snapshot,
     compute_top_watchlist,
@@ -82,3 +84,29 @@ def test_compute_top_watchlist_filters_and_ranks():
     assert wl.iloc[0]["symbol"] == "BULL1"
     assert wl.iloc[0]["conviction_score"] > 0
     assert "signals" in wl.columns
+
+
+def test_compute_breadth_history():
+    raw = _make_two_sector_df(days=22)
+    raw["cap_bucket"] = raw["symbol"].map({"BULL1": "Large Cap", "BEAR1": "Small Cap"})
+    scored = compute_ad_scores(raw, windows=(5, 20), primary_window=20)
+    hist = compute_breadth_history(scored, window=20)
+
+    assert len(hist) == 22
+    assert {"trade_date", "total_stocks", "acc_count", "acc_pct", "dod_change", "wow_change"}.issubset(
+        hist.columns
+    )
+    assert hist.iloc[-1]["acc_pct"] == 50.0
+
+
+def test_compute_accumulation_monitor():
+    raw = _make_two_sector_df(days=22)
+    raw["cap_bucket"] = raw["symbol"].map({"BULL1": "Large Cap", "BEAR1": "Small Cap"})
+    scored = compute_ad_scores(raw, windows=(5, 20), primary_window=20)
+    mon = compute_accumulation_monitor(scored, window=20)
+
+    assert mon["total_acc"] == 1
+    assert not mon["cap_df"].empty
+    assert not mon["sector_flow_df"].empty
+    assert len(mon["strength_df"]) == 4
+    assert mon["cap_df"]["curr_cr"].sum() > 0

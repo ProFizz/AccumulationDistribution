@@ -103,3 +103,13 @@ def test_pocket_pivot_and_absorption_columns_present():
     assert expected.issubset(scored.columns)
     assert bool(scored.iloc[-1]["above_sma50"]) is True
     assert scored.iloc[-1]["pct_from_high"] <= 0.0
+
+
+def test_weinstein_stage_and_consec_acc_days():
+    df = _make_synthetic_df(days=130, bullish=True)
+    scored = compute_ad_scores(df, windows=(5, 20), primary_window=20)
+    last = scored.iloc[-1]
+    assert last["weinstein_stage"] == "Stage 2 (Markup)"
+    assert last["consec_acc_days"] >= 5
+    assert "new_acc_5d" in scored.columns
+    assert "deliv_above_median" in scored.columns

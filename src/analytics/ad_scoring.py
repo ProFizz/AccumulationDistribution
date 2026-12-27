@@ -90,6 +90,8 @@ def attach_relative_strength(
         lambda s: s.rolling(window=rs_window, min_periods=min(rs_window, 20)).mean()
     )
     merged["mansfield_rs"] = (((rs_ratio / rs_sma.replace(0, np.nan)) - 1.0) * 100.0).round(2)
+    prev_rs_5 = merged.groupby("symbol")["mansfield_rs"].shift(5)
+    merged["rs_crossed_zero_5d"] = (merged["mansfield_rs"] > 0.0) & (prev_rs_5 <= 0.0)
     return merged
 
 
@@ -405,16 +407,24 @@ def _compute_symbol_metrics(group: pd.DataFrame, windows: tuple[int, ...]) -> pd
         g["deliv_qty"].fillna(0.0) * g["close"],
     )
     g["deliv_flow"] = g["clv"] * g["deliv_value"]
+    g["latest_deliv_cr"] = (g["deliv_value"] / 1e7).round(2)
 
     avg_deliv_20 = g["deliv_qty"].rolling(window=20, min_periods=5).mean()
     g["deliv_vol_ratio"] = g["deliv_qty"] / avg_deliv_20.replace(0, np.nan)
 
-    # Daily return, 50 DMA, and rolling high proximity (252D = ~1Y, min 20D)
+    # Daily return, 50 DMA, 150 DMA (30-week), and rolling high proximity (252D = ~1Y)
     g["daily_ret"] = (g["close"] - g["prev_close"]) / g["prev_close"].replace(0, np.nan)
     g["sma_50"] = g["close"].rolling(window=50, min_periods=20).mean()
     g["above_sma50"] = g["close"] > g["sma_50"]
+    g["sma_150"] = g["close"].rolling(window=150, min_periods=100).mean()
+    g["sma_150_slope"] = g["sma_150"] - g["sma_150"].shift(20)
+    g["pct_from_sma150"] = ((g["close"] / g["sma_150"].replace(0, np.nan)) - 1.0) * 100.0
     rolling_high = g["high"].rolling(window=252, min_periods=20).max()
     g["pct_from_high"] = ((g["close"] / rolling_high.replace(0, np.nan)) - 1.0) * 100.0
+
+    # Stock-relative Delivery % vs own 60D median
+    g["deliv_median_60"] = g["deliv_per"].rolling(window=60, min_periods=15).median()
+    g["deliv_above_median"] = g["deliv_per"] > g["deliv_median_60"]
 
     # O'Neil / Morales Pocket Pivot: up day with volume > max down-day volume in prior 10 sessions
     down_vol = np.where(g["close"] < g["prev_close"], g["volume"], 0.0)
@@ -450,6 +460,7 @@ def _compute_symbol_metrics(group: pd.DataFrame, windows: tuple[int, ...]) -> pd
         dval_sum = g["deliv_value"].rolling(window=w, min_periods=min_p).sum().replace(0, np.nan)
         dflow_sum = g["deliv_flow"].rolling(window=w, min_periods=min_p).sum()
         g[f"dmfr_{w}"] = (dflow_sum / dval_sum).fillna(0.0).clip(-1.0, 1.0)
+        g[f"net_ad_flow_cr_{w}"] = (dflow_sum / 1e7).round(2)
 
     return g
 
@@ -490,4 +501,30 @@ def compute_ad_scores(
 
     scored["ad_score"] = scored[f"ad_score_{primary_window}"]
     scored["ad_label"] = scored["ad_score"].apply(classify_ad_score)
+
+    # Weinstein Stage 1-4 classification (using 150-day / ~30-week MA & slope)
+    def _classify_stage(row: pd.Series) -> str | None:
+        sma = row["sma_150"]
+        slope = row["sma_150_slope"]
+        close = row["close"]
+        if pd.isna(sma) or pd.isna(slope) or pd.isna(close):
+            return None
+        if close > sma and slope > 0:
+            return "Stage 2 (Markup)"
+        if close < sma and slope < 0:
+            return "Stage 4 (Markdown)"
+        if close >= sma * 0.95 and slope >= -0.005 * sma:
+            return "Stage 1 (Base)"
+        return "Stage 3 (Top)"
+
+    scored["weinstein_stage"] = scored.apply(_classify_stage, axis=1)
+
+    # Consecutive accumulation days & newly entering accumulation (flipped in last 5D)
+    in_acc = scored["ad_score"] >= 55.0
+    streak_group = (~in_acc).groupby(scored["symbol"]).cumsum()
+    scored["consec_acc_days"] = (
+        in_acc.astype("int32").groupby([scored["symbol"], streak_group]).cumsum()
+    )
+    prev_in_acc_5 = in_acc.groupby(scored["symbol"]).shift(5).astype("boolean").fillna(False).to_numpy(dtype=bool)
+    scored["new_acc_5d"] = in_acc.to_numpy(dtype=bool) & (~prev_in_acc_5)
     return scored
