@@ -26,4 +26,7 @@
   - Disable row checkboxes (`use_checkbox=False`) and support click-to-drill-down.
   - Hide column search filters by default behind a `🔍 Column Filters` toggle.
   - Left-align all headers and cell values, round floats to 2 decimal places, and size columns to show full header names.
-- Provide `(?)` / `headerTooltip` explanations on all filters, table columns, and indicators.
+- **Mandatory Tooltips & Section Summaries:**
+  - Every dashboard section/chart/table **must** include a concise `ℹ️` high-level summary caption explaining what it indicates and how to read it.
+  - **Every column in every table** (`AgGrid` `headerTooltip` and `st.dataframe` `st.column_config.*(..., help=...)`) **must** have a descriptive tooltip—never leave a column without a tooltip.
+- Provide `(?)` / `help` explanations on all filters, selectors, and indicators.

@@ -453,14 +453,34 @@ def _render_accumulation_monitor(
             st.dataframe(
                 tier_display,
                 column_config={
-                    "Close": st.column_config.NumberColumn("Close", format="%.2f"),
-                    f"A/D Score ({window}D)": st.column_config.NumberColumn(f"A/D Score ({window}D)", format="%.1f"),
-                    "Deliv (₹Cr)": st.column_config.NumberColumn("Deliv (₹Cr)", format="₹ %.2f Cr"),
-                    f"Net Flow ({window}D ₹Cr)": st.column_config.NumberColumn(
-                        f"Net Flow ({window}D ₹Cr)", format="₹ %+.2f Cr"
+                    "Symbol": st.column_config.TextColumn("Symbol", help="NSE ticker symbol."),
+                    "Sector": st.column_config.TextColumn("Sector", help="Official NSE Sector / Industry."),
+                    "Cap": st.column_config.TextColumn("Cap", help="Market-cap tier (Large / Mid / Small / Micro)."),
+                    "Close": st.column_config.NumberColumn("Close", format="%.2f", help="Latest EOD closing price (₹)."),
+                    f"A/D Score ({window}D)": st.column_config.NumberColumn(
+                        f"A/D Score ({window}D)",
+                        format="%.1f",
+                        help=f"Composite 0-100 A/D score over {window}D.",
                     ),
-                    "Deliv %": st.column_config.NumberColumn("Deliv %", format="%.1f%%"),
-                    "RS vs Nifty50": st.column_config.NumberColumn("RS vs Nifty50", format="%.2f"),
+                    "Deliv (₹Cr)": st.column_config.NumberColumn(
+                        "Deliv (₹Cr)", format="₹ %.2f Cr", help="Latest session delivered value in ₹ Crores."
+                    ),
+                    f"Net Flow ({window}D ₹Cr)": st.column_config.NumberColumn(
+                        f"Net Flow ({window}D ₹Cr)",
+                        format="₹ %+.2f Cr",
+                        help=f"Cumulative CLV-weighted delivered ₹ Crores over {window}D.",
+                    ),
+                    "Deliv %": st.column_config.NumberColumn(
+                        "Deliv %", format="%.1f%%", help="Latest delivery settlement percentage."
+                    ),
+                    "RS vs Nifty50": st.column_config.NumberColumn(
+                        "RS vs Nifty50",
+                        format="%.2f",
+                        help="Mansfield Relative Strength (%) vs Nifty 50 (50D baseline).",
+                    ),
+                    "Stage": st.column_config.TextColumn(
+                        "Stage", help="Weinstein Stage 1-4 based on 150-day (30-week) MA & slope."
+                    ),
                 },
                 width="stretch",
                 hide_index=True,
