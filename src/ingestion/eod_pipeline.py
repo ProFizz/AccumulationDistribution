@@ -151,14 +151,15 @@ def run_eod_ingestion(
     trade_date: date,
     force: bool = False,
     refresh_view: bool = True,
+    client: NSEClient | None = None,
 ) -> Path:
     """Download, merge, and store all allowed-series EOD + Delivery data for a trade date."""
-    client = NSEClient()
-    nifty_path = client.download_nifty500_list(force=force)
-    tm_path = client.download_total_market_list(force=force)
-    cap_paths = client.download_cap_bucket_lists(force=force)
-    bhav_path = client.download_bhavcopy(trade_date, force=force)
-    deliv_path = client.download_delivery_data(trade_date, force=force)
+    nse = client or NSEClient()
+    nifty_path = nse.download_nifty500_list(force=force)
+    tm_path = nse.download_total_market_list(force=force)
+    cap_paths = nse.download_cap_bucket_lists(force=force)
+    bhav_path = nse.download_bhavcopy(trade_date, force=force)
+    deliv_path = nse.download_delivery_data(trade_date, force=force)
 
     universe_df = load_universe_mapping(total_market_csv=tm_path, nifty500_csv=nifty_path)
     cap_df = load_cap_bucket_mapping(cap_paths)

@@ -58,10 +58,11 @@ def run_index_ingestion(
     trade_date: date,
     force: bool = False,
     refresh_view: bool = True,
+    client: NSEClient | None = None,
 ) -> Path:
     """Download, parse, and store NSE Index EOD data for a single trade date."""
-    client = NSEClient()
-    raw_path = client.download_index_close(trade_date, force=force)
+    nse = client or NSEClient()
+    raw_path = nse.download_index_close(trade_date, force=force)
     df = parse_index_close(raw_path, trade_date)
 
     INDEX_PARQUET_DIR.mkdir(parents=True, exist_ok=True)
