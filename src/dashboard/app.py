@@ -313,7 +313,12 @@ def build_breadth_chart(breadth_df: pd.DataFrame, window: int) -> go.Figure:
     return fig
 
 
-def _render_accumulation_monitor(monitor: dict, breadth_hist: pd.DataFrame, window: int) -> None:
+def _render_accumulation_monitor(
+    monitor: dict,
+    breadth_hist: pd.DataFrame,
+    stock_snap: pd.DataFrame,
+    window: int,
+) -> None:
     """Render the Accumulation Monitor executive view (Hero, Cap Share, Top Sectors, Strength Tiers, ₹ Cr Flows)."""
     if not monitor:
         st.info("Not enough data to compute Accumulation Monitor.")
@@ -394,6 +399,79 @@ def _render_accumulation_monitor(monitor: dict, breadth_hist: pd.DataFrame, wind
                     delta=f"₹ {row['deliv_cr']:,.1f} Cr",
                     delta_color="off",
                 )
+
+    with st.expander("🔎 View Underlying Stocks by Strength Tier", expanded=False):
+        tier_options = ["Strongest (>=80)", "Strong (70-80)", "Good (60-70)", "Decent (55-60)"]
+        selected_tier = st.radio(
+            "Select Strength Tier",
+            tier_options,
+            index=1,
+            horizontal=True,
+            help="Choose a conviction tier to inspect all stocks currently in that A/D Score band.",
+        )
+        tier_bounds = {
+            "Strongest (>=80)": (80.0, 101.0),
+            "Strong (70-80)": (70.0, 80.0),
+            "Good (60-70)": (60.0, 70.0),
+            "Decent (55-60)": (55.0, 60.0),
+        }
+        lo, hi = tier_bounds[selected_tier]
+        tier_df = stock_snap[(stock_snap["score"] >= lo) & (stock_snap["score"] < hi)].copy()
+        if tier_df.empty:
+            st.info(f"No stocks currently in {selected_tier}.")
+        else:
+            t_cols = [
+                c
+                for c in (
+                    "symbol",
+                    "industry",
+                    "cap_bucket",
+                    "close",
+                    "score",
+                    "latest_deliv_cr",
+                    "net_ad_flow_cr",
+                    "deliv_per",
+                    "mansfield_rs",
+                    "weinstein_stage",
+                )
+                if c in tier_df.columns
+            ]
+            tier_display = tier_df[t_cols].rename(
+                columns={
+                    "symbol": "Symbol",
+                    "industry": "Sector",
+                    "cap_bucket": "Cap",
+                    "close": "Close",
+                    "score": f"A/D Score ({window}D)",
+                    "latest_deliv_cr": "Deliv (₹Cr)",
+                    "net_ad_flow_cr": f"Net Flow ({window}D ₹Cr)",
+                    "deliv_per": "Deliv %",
+                    "mansfield_rs": "RS vs Nifty50",
+                    "weinstein_stage": "Stage",
+                }
+            )
+            st.dataframe(
+                tier_display,
+                column_config={
+                    "Close": st.column_config.NumberColumn("Close", format="%.2f"),
+                    f"A/D Score ({window}D)": st.column_config.NumberColumn(f"A/D Score ({window}D)", format="%.1f"),
+                    "Deliv (₹Cr)": st.column_config.NumberColumn("Deliv (₹Cr)", format="₹ %.2f Cr"),
+                    f"Net Flow ({window}D ₹Cr)": st.column_config.NumberColumn(
+                        f"Net Flow ({window}D ₹Cr)", format="₹ %+.2f Cr"
+                    ),
+                    "Deliv %": st.column_config.NumberColumn("Deliv %", format="%.1f%%"),
+                    "RS vs Nifty50": st.column_config.NumberColumn("RS vs Nifty50", format="%.2f"),
+                },
+                width="stretch",
+                hide_index=True,
+                height=min(380, max(160, 38 * (len(tier_display) + 1))),
+            )
+            st.download_button(
+                f"⬇️ Export {selected_tier} CSV",
+                data=tier_display.to_csv(index=False).encode("utf-8"),
+                file_name=f"tier_{selected_tier.split(' ')[0].lower()}.csv",
+                mime="text/csv",
+            )
 
     # Segment & Sectoral ₹ Crores (Prev Day vs Today vs Difference)
     st.markdown(f"##### Delivered Accumulation Flow (₹ Crores): {prev_str} vs {curr_str}")
@@ -744,7 +822,7 @@ def main() -> None:
     tab_monitor, tab_explorer = st.tabs(["📊 Accumulation Monitor", "🔍 Sector & Stock Explorer"])
 
     with tab_monitor:
-        _render_accumulation_monitor(monitor_data, breadth_hist, window)
+        _render_accumulation_monitor(monitor_data, breadth_hist, stock_snap, window)
 
     with tab_explorer:
 
